@@ -6,7 +6,7 @@ import ro.kutaba.finance.user.UserRepository;
 import ro.kutaba.finance.user.Role;
 import ro.kutaba.finance.user.User;
 import ro.kutaba.finance.config.JwtService;
-import ro.kutaba.finance.exception.UserNotFoundException;
+import ro.kutaba.finance.exception.UsernameAlreadyExistsException;
 import ro.kutaba.finance.refresh.RefreshToken;
 import ro.kutaba.finance.refresh.RefreshTokenService;
 import ro.kutaba.finance.exception.InvalidCredentialsException;
@@ -20,6 +20,10 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
 
+    // BCrypt hash checked when the username does not exist, so a failed login
+    // takes the same time whether or not the user exists (no user enumeration by timing)
+    private final String dummyPasswordHash;
+
     public AuthService(
                     UserRepository userRepository, 
                     PasswordEncoder passwordEncoder, 
@@ -29,12 +33,13 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-constant-time-login");
     }
 
     public void register(RegisterRequest request){
 
         if (userRepository.findByUsername(request.username()).isPresent()){
-            throw new UserNotFoundException();
+            throw new UsernameAlreadyExistsException();
         }
 
         User user = new User(
@@ -49,12 +54,14 @@ public class AuthService {
     public AuthResponse login(LoginRequest request){
         
         User user = userRepository.findByUsername(request.username())
-            .orElseThrow(UserNotFoundException::new);
+            .orElse(null);
 
-        if (!passwordEncoder.matches(
-            request.password(),
-            user.getPassword()
-        )){
+        // Always run the password check, even for an unknown username, then fail the same way:
+        // same status, same message and similar response time for "no such user" and "wrong password"
+        String passwordHash = user != null ? user.getPassword() : dummyPasswordHash;
+        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+
+        if (user == null || !passwordMatches){
             throw new InvalidCredentialsException();
         }
 
