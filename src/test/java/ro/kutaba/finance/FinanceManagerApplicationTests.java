@@ -1,10 +1,10 @@
 package ro.kutaba.finance;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class FinanceManagerApplicationTests {
+import ro.kutaba.finance.integration.AbstractIntegrationTest;
+
+class FinanceManagerApplicationTests extends AbstractIntegrationTest {
 
 	@Test
 	void contextLoads() {
