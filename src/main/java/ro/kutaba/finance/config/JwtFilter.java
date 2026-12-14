@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -17,6 +19,8 @@ import java.util.Collections;
 
 @Component
 public class JwtFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtFilter.class);
 
     private final JwtService jwtService;
 
@@ -41,7 +45,7 @@ public class JwtFilter extends OncePerRequestFilter {
 
         try {
 
-            String username = jwtService.extractUsername(token);
+            String username = jwtService.extractAccessTokenUsername(token);
 
             if (username != null) {
                 UsernamePasswordAuthenticationToken authentication =
@@ -53,11 +57,9 @@ public class JwtFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         } catch (JwtException | IllegalArgumentException e) {
-            
-            System.out.println("========== JWT ERROR ==========");
-            System.out.println("Type: " + e.getClass().getName());
-            System.out.println("Message: " + e.getMessage());
-            System.out.println("===============================");
+
+            // Debug level: rejected tokens are normal traffic and must not flood production logs
+            log.debug("Rejected JWT on {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
 
             SecurityContextHolder.clearContext();
 
@@ -65,7 +67,8 @@ public class JwtFilter extends OncePerRequestFilter {
 
             response.setContentType("application/json");
 
-            response.getWriter().write("{\"error\": \"Invalid or expired JWT token\"}");
+            // Same "message" key as every other error response of the API
+            response.getWriter().write("{\"message\": \"Invalid or expired token\"}");
 
             return;
         }
