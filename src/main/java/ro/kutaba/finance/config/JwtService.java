@@ -1,5 +1,7 @@
 package ro.kutaba.finance.config;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,6 +13,12 @@ import java.util.Date;
 
 @Service
 public class JwtService {
+
+    // Both token kinds are signed with the same key, so a claim tells them apart.
+    // Only access tokens may authenticate API requests.
+    private static final String TOKEN_TYPE_CLAIM = "type";
+    private static final String ACCESS_TOKEN_TYPE = "access";
+    private static final String REFRESH_TOKEN_TYPE = "refresh";
 
     private final SecretKey key;
     private final long accessTokenExpiration;
@@ -27,30 +35,40 @@ public class JwtService {
     }
 
     public String generateAccessToken(String username){
-        return generateToken(username, accessTokenExpiration);  
+        return generateToken(username, accessTokenExpiration, ACCESS_TOKEN_TYPE);
     }
 
     public String generateRefreshToken(String username){
-        return generateToken(username, refreshTokenExpiration);
+        return generateToken(username, refreshTokenExpiration, REFRESH_TOKEN_TYPE);
     }
 
-    private String generateToken(String username, long expiration) {
+    private String generateToken(String username, long expiration, String tokenType) {
 
         return Jwts.builder()
                 .subject(username)
+                .claim(TOKEN_TYPE_CLAIM, tokenType)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(key)
                 .compact();
     }
 
-    public String extractUsername(String token) {
+    /**
+     * Returns the username from a valid access token.
+     * Throws JwtException for an expired or tampered token, and for a refresh token.
+     */
+    public String extractAccessTokenUsername(String token) {
 
-        return Jwts.parser()
+        Claims claims = Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
-                .getPayload()
-                .getSubject();
+                .getPayload();
+
+        if (!ACCESS_TOKEN_TYPE.equals(claims.get(TOKEN_TYPE_CLAIM, String.class))) {
+            throw new JwtException("Token is not an access token");
+        }
+
+        return claims.getSubject();
     }
 }

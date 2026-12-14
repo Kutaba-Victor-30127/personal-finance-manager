@@ -9,7 +9,8 @@ public record RegisterRequest(
     String username,
 
     @NotBlank(message = "Password is required")
-    @Size(min = 3, message = "Password must contain at least 3 characters")
+    // BCrypt only uses the first 72 bytes of a password, so longer ones are rejected instead of silently cut
+    @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
     String password
 ) {
 } 
