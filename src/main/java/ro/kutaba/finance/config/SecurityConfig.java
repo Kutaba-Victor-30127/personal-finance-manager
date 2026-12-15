@@ -50,7 +50,11 @@ public class SecurityConfig {
                 .requestMatchers(
                     "/api/auth/**",
                     "/swagger-ui/**",
-                    "/v3/api-docs/**"
+                    "/v3/api-docs/**",
+                    // Health checks are called by the platform without a token
+                    "/actuator/health",
+                    "/actuator/health/**",
+                    "/actuator/info"
             ).permitAll()
                 .anyRequest().authenticated()
         )
