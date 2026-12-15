@@ -570,6 +570,29 @@ docker compose up -d
 
 ---
 
+## Configuration
+
+The app has two Spring profiles:
+
+| Profile | Used by | Swagger UI | Health details | Logs |
+| --- | --- | --- | --- | --- |
+| `dev` (default) | local runs, `docker compose`, tests | on | full (database, disk) | DEBUG for app code |
+| `prod` | the Docker image when deployed | off unless `SWAGGER_ENABLED=true` | UP / DOWN only | INFO |
+
+Environment variables (see `.env.example`):
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `JWT_SECRET` | yes | Signing key, at least 32 characters |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | yes in `prod` | PostgreSQL connection (`dev` falls back to `localhost:5432/finance_db`) |
+| `CORS_ALLOWED_ORIGINS` | no | Frontend URLs allowed to call the API, comma-separated |
+| `SPRING_PROFILES_ACTIVE` | no | `dev` or `prod` |
+| `SWAGGER_ENABLED` | no | Keep Swagger UI on in `prod` |
+
+Health checks for deploy platforms: `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (public, no token).
+
+---
+
 ## Running the Project Locally
 
 ### 1. Clone the repository

@@ -58,6 +58,12 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Health checks for deploy platforms (/actuator/health) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+
 		<!-- Database migrations (versions managed by Spring Boot) -->
 		<dependency>
 			<groupId>org.flywaydb</groupId>
