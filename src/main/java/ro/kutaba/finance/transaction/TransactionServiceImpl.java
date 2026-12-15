@@ -6,8 +6,11 @@ import org.springframework.stereotype.Service;
 import ro.kutaba.finance.user.User;
 import ro.kutaba.finance.category.CategoryRepository;
 import ro.kutaba.finance.exception.CategoryNotFoundException;
+import ro.kutaba.finance.exception.InvalidRequestException;
 import ro.kutaba.finance.exception.TransactionNotFoundException;
 import ro.kutaba.finance.security.CurrentUserService;
+
+import java.util.Set;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Page;
@@ -17,6 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TransactionServiceImpl implements TransactionService {
+
+    // sortBy comes straight from the query string: only these fields may be used,
+    // anything else would reach JPA and fail with a 500
+    private static final Set<String> SORTABLE_FIELDS = Set.of("date", "amount", "title", "type");
+
 
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
@@ -59,6 +67,11 @@ public class TransactionServiceImpl implements TransactionService {
                         TransactionFilter filter) {
 
         User user = currentUserService.getCurrentUser();
+
+        if (!SORTABLE_FIELDS.contains(sortBy)) {
+            throw new InvalidRequestException(
+                    "Cannot sort by '" + sortBy + "'. Allowed: date, amount, title, type");
+        }
 
         Sort sort = sortDir.equalsIgnoreCase("asc") ? Sort.by(sortBy).ascending() 
                                                     : Sort.by(sortBy).descending();
