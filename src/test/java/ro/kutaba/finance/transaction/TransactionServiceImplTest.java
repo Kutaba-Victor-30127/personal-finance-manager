@@ -17,8 +17,8 @@ import org.springframework.data.jpa.domain.Specification;
 import ro.kutaba.finance.category.Category;
 import ro.kutaba.finance.category.CategoryRepository;
 import ro.kutaba.finance.exception.CategoryNotFoundException;
+import ro.kutaba.finance.exception.InvalidRequestException;
 import ro.kutaba.finance.exception.TransactionNotFoundException;
-import ro.kutaba.finance.exception.UnauthorizedException;
 import ro.kutaba.finance.security.CurrentUserService;
 import ro.kutaba.finance.user.User;
 
@@ -76,7 +76,7 @@ class TransactionServiceImplTest {
 
 
     @Test
-    void shouldThrowUnauthorizedExceptionWhenDeletingAnotherUsersTransaction() {
+    void shouldReportAnotherUsersTransactionAsNotFoundWhenDeleting() {
 
         // Arrange
         User currentUser = new User();
@@ -97,7 +97,7 @@ class TransactionServiceImplTest {
 
         // Act + Assert
         assertThrows(
-                UnauthorizedException.class,
+                TransactionNotFoundException.class,
                 () -> transactionService.delete(10L)
         );
 
@@ -299,7 +299,7 @@ class TransactionServiceImplTest {
 
 
     @Test
-    void shouldThrowUnauthorizedExceptionWhenUpdatingAnotherUsersTransaction() {
+    void shouldReportAnotherUsersTransactionAsNotFoundWhenUpdating() {
 
         // Arrange
         User currentUser = new User();
@@ -330,7 +330,7 @@ class TransactionServiceImplTest {
 
         // Act + Assert
         assertThrows(
-                UnauthorizedException.class,
+                TransactionNotFoundException.class,
                 () -> transactionService.update(10L, request)
         );
 
@@ -778,5 +778,25 @@ class TransactionServiceImplTest {
                 5,
                 pageable.getPageSize()
         );
+    }
+
+    @Test
+    void shouldRejectSortingByAFieldThatIsNotAllowed() {
+
+        // Act + Assert
+        InvalidRequestException ex = assertThrows(
+                InvalidRequestException.class,
+                () -> transactionService.getAll(
+                        0,
+                        10,
+                        "user.password",
+                        "asc",
+                        new TransactionFilter(null, null, null, null)
+                )
+        );
+
+        assertEquals("Cannot sort by 'user.password'. Allowed: date, amount, title, type", ex.getMessage());
+
+        verify(transactionRepository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 }

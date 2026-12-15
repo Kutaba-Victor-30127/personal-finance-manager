@@ -54,13 +54,13 @@ class FinanceFlowIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(0));
 
-        // Editing someone else's transaction is rejected
+        // Editing someone else's transaction looks exactly like editing a missing one
         long otherCategoryId = createCategory(otherToken, "Other");
         mockMvc.perform(put("/api/transactions/" + ownerTransactionId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(otherToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(transactionJson("Hacked", "1.00", "EXPENSE", otherCategoryId)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
 
         // Using someone else's category id is rejected
         mockMvc.perform(post("/api/transactions")
