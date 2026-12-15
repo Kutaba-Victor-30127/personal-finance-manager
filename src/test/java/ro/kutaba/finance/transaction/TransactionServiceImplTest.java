@@ -18,7 +18,6 @@ import ro.kutaba.finance.category.Category;
 import ro.kutaba.finance.category.CategoryRepository;
 import ro.kutaba.finance.exception.CategoryNotFoundException;
 import ro.kutaba.finance.exception.TransactionNotFoundException;
-import ro.kutaba.finance.exception.UnauthorizedException;
 import ro.kutaba.finance.security.CurrentUserService;
 import ro.kutaba.finance.user.User;
 
@@ -76,7 +75,7 @@ class TransactionServiceImplTest {
 
 
     @Test
-    void shouldThrowUnauthorizedExceptionWhenDeletingAnotherUsersTransaction() {
+    void shouldReportAnotherUsersTransactionAsNotFoundWhenDeleting() {
 
         // Arrange
         User currentUser = new User();
@@ -97,7 +96,7 @@ class TransactionServiceImplTest {
 
         // Act + Assert
         assertThrows(
-                UnauthorizedException.class,
+                TransactionNotFoundException.class,
                 () -> transactionService.delete(10L)
         );
 
@@ -299,7 +298,7 @@ class TransactionServiceImplTest {
 
 
     @Test
-    void shouldThrowUnauthorizedExceptionWhenUpdatingAnotherUsersTransaction() {
+    void shouldReportAnotherUsersTransactionAsNotFoundWhenUpdating() {
 
         // Arrange
         User currentUser = new User();
@@ -330,7 +329,7 @@ class TransactionServiceImplTest {
 
         // Act + Assert
         assertThrows(
-                UnauthorizedException.class,
+                TransactionNotFoundException.class,
                 () -> transactionService.update(10L, request)
         );
 

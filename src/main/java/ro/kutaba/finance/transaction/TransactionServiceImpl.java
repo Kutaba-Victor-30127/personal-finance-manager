@@ -7,7 +7,6 @@ import ro.kutaba.finance.user.User;
 import ro.kutaba.finance.category.CategoryRepository;
 import ro.kutaba.finance.exception.CategoryNotFoundException;
 import ro.kutaba.finance.exception.TransactionNotFoundException;
-import ro.kutaba.finance.exception.UnauthorizedException;
 import ro.kutaba.finance.security.CurrentUserService;
 
 import org.springframework.data.domain.Sort;
@@ -118,10 +117,12 @@ public class TransactionServiceImpl implements TransactionService {
                 .orElseThrow(CategoryNotFoundException::new);
     }
 
+    // Another user's transaction is reported exactly like a missing one (404, not 403),
+    // so the API never confirms that a given transaction id exists
     private void validateOwner(Transaction transaction, User currentUser){
         
         if (!transaction.getUser().getId().equals(currentUser.getId())) {
-            throw new UnauthorizedException();
+            throw new TransactionNotFoundException();
         }
     }
 }
