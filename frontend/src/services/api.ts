@@ -17,15 +17,19 @@ type RetryRequestConfig = InternalAxiosRequestConfig & {
 
 let refreshPromise: Promise<AuthResponse> | null = null;
 
+// Set VITE_API_URL at build time (e.g. in Netlify) to point to the deployed backend.
+// Vite replaces it with a fixed string in the built files, so it is not a secret.
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080/api";
+
 const api = axios.create({
-  baseURL: "http://localhost:8080/api",
+  baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
 const refreshApi = axios.create({
-  baseURL: "http://localhost:8080/api",
+  baseURL: API_BASE_URL,
 
   headers: {
     "Content-Type": "application/json",
