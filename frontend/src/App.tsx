@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
@@ -50,6 +50,18 @@ function App() {
         />
 
       </Route>
+
+      {/* The site root goes to the dashboard; ProtectedRoute sends visitors without a token to /login */}
+      <Route
+        path="/"
+        element={<Navigate to="/dashboard" replace />}
+      />
+
+      {/* Any unknown path (e.g. a mistyped URL) goes back to the root instead of a blank page */}
+      <Route
+        path="*"
+        element={<Navigate to="/" replace />}
+      />
 
     </Routes>
   );
