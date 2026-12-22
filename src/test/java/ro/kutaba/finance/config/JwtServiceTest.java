@@ -1,6 +1,7 @@
 package ro.kutaba.finance.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
@@ -37,5 +38,14 @@ class JwtServiceTest {
         String foreignToken = otherService.generateAccessToken("victor");
 
         assertThrows(JwtException.class, () -> jwtService.extractAccessTokenUsername(foreignToken));
+    }
+
+    @Test
+    void tokensIssuedInTheSameSecondAreStillUnique() {
+        // Same user, same type, generated back to back: only the random jti makes them differ
+        String first = jwtService.generateRefreshToken("victor");
+        String second = jwtService.generateRefreshToken("victor");
+
+        assertNotEquals(first, second);
     }
 }
