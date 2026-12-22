@@ -1,120 +1,123 @@
-import { useEffect, useState } from 'react';
-import { isAxiosError } from 'axios';
-import {Link} from 'react-router-dom';
-import { z } from 'zod';
-import { zodResolver} from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
-import { login } from '../services/authService';
-import { useNavigate } from 'react-router-dom';
-import { saveTokens } from '../utils/tokenStorage';
+import { useState } from "react";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { useForm, type Path } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Alert, Button, Divider, Link, Stack, TextField, Typography } from "@mui/material";
+
+import AuthCard from "../components/AuthCard";
+import { login } from "../services/authService";
+import { saveTokens } from "../utils/tokenStorage";
+import { apiErrorMessage } from "../utils/apiError";
+import { useSlowRequestHint } from "../utils/useSlowRequestHint";
 
 const loginSchema = z.object({
-    username: z
-        .string()
-        .min(3, "Username must have at least 3 characters"),
-
-    password: z
-        .string()
-        .min(4, "Password must have at least 4 characters"),
+    username: z.string().trim().min(1, "Username is required"),
+    password: z.string().min(1, "Password is required"),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
 
-// The free demo backend sleeps when idle; after this long we tell the user why it is slow
-const SLOW_RESPONSE_MS = 5000;
+// Optional public demo account, set in Netlify. The button is hidden when they are missing.
+const DEMO_USERNAME = import.meta.env.VITE_DEMO_USERNAME as string | undefined;
+const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD as string | undefined;
 
 export default function LoginPage() {
-    
+
     const {
         register,
         handleSubmit,
         formState: { errors, isSubmitting },
     } = useForm<LoginFormData>({
-        resolver: zodResolver(loginSchema)
+        resolver: zodResolver(loginSchema),
     });
-    
+
     const navigate = useNavigate();
-
     const [loginError, setLoginError] = useState<string | null>(null);
-    const [isSlow, setIsSlow] = useState(false);
+    const isSlow = useSlowRequestHint(isSubmitting);
 
-    // While a login is in flight, show a hint if the server takes long to answer
-    useEffect(() => {
-        if (!isSubmitting) {
-            setIsSlow(false);
-            return;
-        }
-        const timer = setTimeout(() => setIsSlow(true), SLOW_RESPONSE_MS);
-        return () => clearTimeout(timer);
-    }, [isSubmitting]);
+    // MUI TextField needs react-hook-form's ref on the <input>, not on the wrapper
+    const field = (name: Path<LoginFormData>) => {
+        const { ref, ...rest } = register(name);
+        return { ...rest, inputRef: ref };
+    };
 
     const onSubmit = async (data: LoginFormData) => {
         setLoginError(null);
 
         try {
             const response = await login(data);
-
-            saveTokens(
-                response.accessToken, 
-                response.refreshToken
-            );
-
-            navigate('/dashboard');
-
+            saveTokens(response.accessToken, response.refreshToken);
+            navigate("/dashboard");
         } catch (error) {
-            if (isAxiosError(error) && error.response?.status === 401) {
-                setLoginError("Invalid username or password.");
-            } else {
-                setLoginError("Could not reach the server. Please try again in a moment.");
-            }
+            // Unknown user and wrong password both come back as 401 with the same message
+            setLoginError(apiErrorMessage(error, "Login failed. Please try again."));
         }
     };
 
     return (
-        <div>
-            <h1>Login</h1>
+        <AuthCard title="Welcome back" subtitle="Log in to see your dashboard.">
+            <form noValidate onSubmit={handleSubmit(onSubmit)}>
+            <Stack spacing={2}>
 
-            <form onSubmit={handleSubmit(onSubmit)}>
-                <div>
-                <input
-                    type="text"
-                    placeholder="Username"
-                    {...register("username")}
+                <TextField
+                    label="Username"
+                    autoComplete="username"
+                    autoFocus
+                    fullWidth
+                    {...field("username")}
+                    error={Boolean(errors.username)}
+                    helperText={errors.username?.message}
                 />
-                {errors.username && (
-                    <p>{errors.username.message}</p>
-                )}
-                </div>
 
-                <div>
-                <input
+                <TextField
+                    label="Password"
                     type="password"
-                    placeholder="Password"
-                    {...register("password")}
+                    autoComplete="current-password"
+                    fullWidth
+                    {...field("password")}
+                    error={Boolean(errors.password)}
+                    helperText={errors.password?.message}
                 />
-                {errors.password && (
-                    <p>{errors.password.message}</p>
-                )}
-                </div>
 
-                {/* Disabled while the request runs, so a double click sends only one login */}
-                <button type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? "Signing in..." : "Login"}
-                </button>
+                {loginError && <Alert severity="error">{loginError}</Alert>}
 
                 {isSlow && (
-                    <p>The demo server is waking up after being idle. This can take up to a minute.</p>
+                    <Alert severity="info">
+                        The demo server is waking up after being idle. This can take up to a minute.
+                    </Alert>
                 )}
 
-                {loginError && (
-                    <p role="alert">{loginError}</p>
+                {/* Disabled while the request runs, so a double click sends only one login */}
+                <Button type="submit" variant="contained" size="large" disabled={isSubmitting}>
+                    {isSubmitting ? "Signing in..." : "Log in"}
+                </Button>
+
+                {DEMO_USERNAME && DEMO_PASSWORD && (
+                    <>
+                        <Divider>or</Divider>
+                        <Button
+                            variant="outlined"
+                            size="large"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                                setLoginError(null);
+                                void onSubmit({ username: DEMO_USERNAME, password: DEMO_PASSWORD });
+                            }}
+                        >
+                            Try the demo account
+                        </Button>
+                    </>
                 )}
 
+                <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center" }}>
+                    No account yet?{" "}
+                    <Link component={RouterLink} to="/register">
+                        Create one
+                    </Link>
+                </Typography>
+            </Stack>
             </form>
-
-            <Link to="/register">
-                Create an account
-            </Link>
-        </div>
+        </AuthCard>
     );
 }
