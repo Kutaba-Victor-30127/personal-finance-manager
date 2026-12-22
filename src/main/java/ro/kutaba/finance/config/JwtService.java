@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 @Service
 public class JwtService {
@@ -45,6 +46,10 @@ public class JwtService {
     private String generateToken(String username, long expiration, String tokenType) {
 
         return Jwts.builder()
+                // Random JWT ID ("jti"): without it, two tokens for the same user issued in the
+                // same second (iat has 1 s precision) were identical, and the UNIQUE token column
+                // rejected the second one when logins ran concurrently
+                .id(UUID.randomUUID().toString())
                 .subject(username)
                 .claim(TOKEN_TYPE_CLAIM, tokenType)
                 .issuedAt(new Date())
