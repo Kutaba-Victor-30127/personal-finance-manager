@@ -22,21 +22,25 @@ public class RefreshTokenService {
         this.jwtService = jwtService;
     }
 
+    /**
+     * Gives the user a new refresh token, replacing the previous one.
+     *
+     * This used to be "delete the old row, then insert a new one". When several logins of the
+     * same user arrived at once (e.g. a double-clicked login button), they all read the same old
+     * row, the first one deleted it, and the others failed with StaleObjectStateException (500).
+     * A single INSERT ... ON CONFLICT DO UPDATE is atomic, so concurrent logins all succeed
+     * and the last one wins.
+     */
     @Transactional
     public RefreshToken createRefreshToken(User user){
 
-        refreshTokenRepository.deleteByUser(user);
-        refreshTokenRepository.flush(); 
-
         String token = jwtService.generateRefreshToken(user.getUsername());
+        LocalDateTime expiryDate = LocalDateTime.now().plusDays(7);
 
-        RefreshToken refreshToken = new RefreshToken(
-            token,
-            LocalDateTime.now().plusDays(7),
-            user
-        );
+        refreshTokenRepository.upsertForUser(token, expiryDate, user.getId());
 
-        return refreshTokenRepository.save(refreshToken);
+        // The values just written to the database; callers only need the token string
+        return new RefreshToken(token, expiryDate, user);
     }
 
     public RefreshToken findByToken(String token){
@@ -59,11 +63,6 @@ public class RefreshTokenService {
             throw new RefreshTokenExpiredException();
         }
         return token;
-    }
-
-    public void deleteByUser(User user){
-
-        refreshTokenRepository.deleteByUser(user);
     }
 
     public void delete(RefreshToken refreshToken){
