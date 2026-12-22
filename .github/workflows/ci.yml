@@ -28,5 +28,26 @@ jobs:
       - name: Make Maven Wrapper executable
         run: chmod +x mvnw
 
+      # cache: maven above keeps the dependencies (~/.m2/repository) but not the Maven
+      # distribution that the wrapper downloads (~/.m2/wrapper). Without this, every run
+      # downloads Maven again, and a slow answer from Maven Central fails the build.
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      # When it is not cached yet, retry the download instead of failing on one network error
+      - name: Download Maven (up to 3 attempts)
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw --version; then
+              exit 0
+            fi
+            echo "Maven download failed (attempt $attempt of 3), retrying in 10 s"
+            sleep 10
+          done
+          exit 1
+
       - name: Run tests
         run: ./mvnw clean test
