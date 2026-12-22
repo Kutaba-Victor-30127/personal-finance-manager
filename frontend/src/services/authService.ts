@@ -1,5 +1,5 @@
 import api from "./api";
-import type { LoginRequest, AuthResponse, MessageResponse} from "../types/auth";
+import type { LoginRequest, RegisterRequest, AuthResponse, MessageResponse} from "../types/auth";
 
 export const login = async (
   credentials: LoginRequest
@@ -8,6 +8,18 @@ export const login = async (
   const response = await api.post<AuthResponse>(
     "/auth/login",
     credentials
+  );
+
+  return response.data;
+};
+
+export const register = async (
+  request: RegisterRequest
+): Promise<MessageResponse> => {
+
+  const response = await api.post<MessageResponse>(
+    "/auth/register",
+    request
   );
 
   return response.data;
