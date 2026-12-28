@@ -8,6 +8,22 @@ The project was developed as a production-style portfolio application, with focu
 
 ---
 
+## Live Demo
+
+| | |
+| --- | --- |
+| **App** | [victor-finance.netlify.app](https://victor-finance.netlify.app) |
+| **API docs (Swagger)** | [victor-finance-api.onrender.com/swagger-ui/index.html](https://victor-finance-api.onrender.com/swagger-ui/index.html) |
+| **Health check** | [victor-finance-api.onrender.com/actuator/health](https://victor-finance-api.onrender.com/actuator/health) |
+
+Click **Try the demo account** on the login page to open a dashboard with three months of sample data, or create your own account.
+
+> The backend runs on Render's free plan, which sleeps after 15 minutes without traffic. The first request after that takes about a minute while the server starts; the login page shows a notice while it waits. Everything is fast after that.
+
+The demo account is public, so other visitors may have changed its data.
+
+---
+
 ## Screenshots
 
 ### Financial Dashboard
@@ -43,9 +59,10 @@ Each authenticated user can create, edit and delete their own transaction catego
 - User registration and login
 - JWT access token authentication
 - Refresh token support
-- Refresh token rotation
+- Refresh token rotation (one active refresh token per user, replaced atomically on every login)
 - Automatic token refresh on the frontend
-- Password hashing with Spring Security
+- Password hashing with BCrypt
+- Login and registration pages with client-side validation (React Hook Form + Zod)
 - Protected REST endpoints
 - User-specific data isolation
 - Transaction ownership validation
@@ -186,11 +203,14 @@ The frontend uses **Recharts** to visualize income and expenses over time.
 - Spring Security
 - JWT
 - PostgreSQL
+- Flyway (database migrations)
 - Maven
 - Bean Validation
 - Swagger / OpenAPI
+- Spring Boot Actuator
 - JUnit 5
 - Mockito
+- Testcontainers
 - JaCoCo
 
 ### Frontend
@@ -211,10 +231,10 @@ The frontend uses **Recharts** to visualize income and expenses over time.
 - Docker Compose
 - Git
 - GitHub
-- GitHub Actions
-- Automated tests
-- CI workflow
-- Production frontend build
+- GitHub Actions (tests on every pull request and push to `main`)
+- Render (backend, Docker)
+- Neon (managed PostgreSQL)
+- Netlify (frontend, with deploy previews)
 
 ---
 
@@ -265,6 +285,52 @@ Spring Data JPA
         v
 PostgreSQL
 ```
+
+---
+
+## Deployment
+
+```text
+Browser
+   |
+   v
+Netlify                 React + TypeScript (static build)
+   |
+   | HTTPS, JWT in Authorization header
+   v
+Render                  Spring Boot in Docker, prod profile
+   |
+   | JDBC over SSL
+   v
+Neon                    PostgreSQL, schema managed by Flyway
+```
+
+- The frontend reads the API address from `VITE_API_URL` at build time.
+- The backend reads every secret (database password, `JWT_SECRET`) from environment variables; none is stored in the repository.
+- CORS only allows the Netlify origin (`CORS_ALLOWED_ORIGINS`).
+- Render checks `/actuator/health` before sending traffic to a new version.
+- On startup Flyway applies any new migration; Hibernate then only validates that the schema matches the entities (`ddl-auto=validate`).
+
+---
+
+## Development Workflow
+
+```text
+Feature branch
+      |
+      v
+Pull request ----> GitHub Actions runs all backend tests
+      |       \
+      |        --> Netlify builds a preview of the frontend
+      v
+Review, merge to main
+      |
+      +--> Render rebuilds and deploys the backend
+      |
+      +--> Netlify deploys the frontend
+```
+
+Every change goes through a pull request; nothing is pushed directly to `main`.
 
 ---
 
@@ -426,6 +492,16 @@ Transaction ownership is also checked before update and delete operations.
 
 This prevents one authenticated user from modifying another user's financial data.
 
+### Hardening
+
+- **Not found, not forbidden.** Asking for another user's transaction or category returns `404`, so the API does not reveal which IDs exist.
+- **No user enumeration.** A wrong username and a wrong password give the same `401` message, and a dummy BCrypt check makes both take the same time.
+- **Typed tokens.** Every JWT carries a `type` claim, so a refresh token cannot be used as an access token.
+- **Unique tokens.** Every JWT has a random ID (`jti`). Two logins in the same second would otherwise produce identical tokens and break the unique constraint on refresh tokens.
+- **Safe concurrent logins.** The refresh token is saved with a single PostgreSQL upsert (`INSERT ... ON CONFLICT DO UPDATE`) instead of delete-then-insert, so parallel logins of the same user cannot race.
+- **Whitelisted sorting.** `sortBy` only accepts `date`, `amount`, `title` and `type`.
+- **No internal details in errors.** Unexpected exceptions return a generic `500` message and stack traces are never sent to clients.
+
 ---
 
 ## Database Relationships
@@ -488,12 +564,10 @@ This avoids creating separate repository methods for every possible filter combi
 
 ## Testing
 
-The backend currently contains **56 automated tests**.
-
-Latest test result:
+The backend contains **88 automated tests**: unit tests for services and security, and integration tests that run the whole application against a real PostgreSQL database.
 
 ```text
-Tests run: 56
+Tests run: 88
 Failures: 0
 Errors: 0
 Skipped: 0
@@ -505,12 +579,22 @@ Testing technologies:
 
 - JUnit 5
 - Mockito
-- Spring testing utilities
+- Spring MockMvc
+- Testcontainers (PostgreSQL 16 in Docker, started once for all integration tests)
 - JaCoCo
 
-Tests cover important service and controller behavior, including ownership and error scenarios.
+Integration tests cover:
 
-Run backend tests with:
+- the full flow: register, login, create categories and transactions, read the dashboard
+- authentication errors: same answer for unknown user and wrong password, a refresh token used as an access token
+- access to another user's data (`404`)
+- validation and malformed requests (`400`), conflicts (`409`)
+- CORS rules, Actuator endpoints and the `prod` profile
+- 8 parallel logins of the same user, which must all succeed and leave exactly one refresh token
+
+The same Flyway migrations used in production create the test database, so the tests also check the schema.
+
+Run backend tests (Docker must be running for the integration tests):
 
 ### Windows
 
@@ -523,6 +607,8 @@ Run backend tests with:
 ```bash
 ./mvnw test
 ```
+
+GitHub Actions runs the same command on every pull request and every push to `main`.
 
 ---
 
@@ -562,11 +648,9 @@ docker-compose.yml
 .dockerignore
 ```
 
-Docker Compose can be used to run the required infrastructure, including PostgreSQL.
+Docker Compose starts PostgreSQL and the backend together (see *Running the Project Locally*).
 
-```bash
-docker compose up -d
-```
+The `Dockerfile` builds the application with Maven and runs it on a Java 21 JRE image with the `prod` profile.
 
 ---
 
@@ -609,44 +693,76 @@ cd personal-finance-manager
 
 ---
 
-### 2. Start PostgreSQL
-
-Using Docker:
+### 2. Create the `.env` file
 
 ```bash
-docker compose up -d
+cp .env.example .env
 ```
+
+Open `.env` and set `JWT_SECRET` to a random string of at least 32 characters. The file is git-ignored.
 
 ---
 
-### 3. Start the Spring Boot Backend
+### 3. Start the backend
 
-Windows:
+**Option A: everything in Docker**
+
+```bash
+docker compose up -d --build
+```
+
+This starts PostgreSQL and the backend. The API is available at:
+
+```text
+http://localhost:8081
+```
+
+**Option B: backend from the IDE or Maven**
+
+Start only the database:
+
+```bash
+docker compose up -d postgres
+```
+
+Then run the backend with the two required variables set.
+
+Windows (PowerShell):
 
 ```powershell
+$env:JWT_SECRET="your-secret-of-at-least-32-characters"
+$env:DB_PASSWORD="postgres"
 .\mvnw spring-boot:run
 ```
 
 Linux / macOS:
 
 ```bash
-./mvnw spring-boot:run
+JWT_SECRET="your-secret-of-at-least-32-characters" DB_PASSWORD=postgres ./mvnw spring-boot:run
 ```
 
-Backend:
+The API is available at:
 
 ```text
 http://localhost:8080
 ```
 
+Flyway creates the tables on the first start.
+
 ---
 
-### 4. Start the React Frontend
+### 4. Start the React frontend
 
 ```bash
 cd frontend
 npm install
 npm run dev
+```
+
+The frontend calls `http://localhost:8080/api` by default. With option A, create `frontend/.env.local` containing:
+
+```text
+VITE_API_URL=http://localhost:8081/api
 ```
 
 Vite will display the local frontend URL in the terminal.
@@ -657,7 +773,7 @@ Vite will display the local frontend URL in the terminal.
 
 The project includes Swagger / OpenAPI documentation.
 
-After starting the backend, the REST API can be explored and tested through Swagger UI.
+After starting the backend, the REST API can be explored and tested through Swagger UI at `/swagger-ui/index.html`, locally or on the [live demo](https://victor-finance-api.onrender.com/swagger-ui/index.html).
 
 Authentication-protected endpoints require a valid JWT access token.
 
@@ -669,13 +785,15 @@ The backend includes centralized exception handling for API errors.
 
 Examples include:
 
-- Transaction not found
-- Category not found
-- Unauthorized resource access
-- Authentication errors
-- Validation errors
+| Situation | Status |
+| --- | --- |
+| Validation error, malformed JSON, wrong parameter type | `400` |
+| Missing, expired or invalid token, wrong credentials | `401` |
+| Resource not found, or owned by another user | `404` |
+| Username already taken, data conflict | `409` |
+| Anything unexpected | `500` with a generic message |
 
-This keeps error responses consistent across the application.
+Every error response contains a `message` field, so the frontend can always show the server's message.
 
 ---
 
@@ -713,9 +831,12 @@ This project demonstrates practical experience with:
 - Data aggregation
 - Financial analytics
 - Data visualization
+- Database migrations with Flyway
+- Concurrency-safe writes (PostgreSQL upsert)
 - Docker
-- Automated testing
+- Integration testing with Testcontainers
 - CI workflows
+- Cloud deployment (Render, Neon, Netlify)
 
 ---
 
@@ -741,10 +862,14 @@ personal-finance-manager/
 │
 ├── src/
 │   ├── main/
-│   │   └── java/
+│   │   ├── java/
+│   │   └── resources/
+│   │       ├── application*.properties
+│   │       └── db/migration/
 │   └── test/
 │       └── java/
 │
+├── .env.example
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pom.xml
@@ -766,7 +891,9 @@ Possible future improvements include:
 - More advanced financial analytics
 - Frontend automated tests
 - Improved frontend code splitting
-- Cloud deployment
+- Rate limiting on login
+- Refresh token in an httpOnly cookie
+- AI-suggested categories for new transactions
 - Notifications
 - Additional dashboard insights
 
@@ -795,7 +922,7 @@ Financial Analytics
 Interactive Dashboard
 ```
 
-The application currently has a passing backend test suite and a successful frontend production build.
+The application is deployed and publicly available (see *Live Demo*), with a passing backend test suite and a successful frontend production build.
 
 ---
 
